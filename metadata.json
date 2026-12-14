@@ -1,0 +1,6 @@
+{
+  "name": "Frost Files",
+  "description": "Liquid jelly glass Android file manager with 7 themes, real storage analytics, junk cleaner, and AES-256 encrypted vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
