@@ -24,7 +24,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Vibration
@@ -53,12 +56,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.JellyAccentSurface
 import com.example.ui.components.JellyButton
 import com.example.ui.components.JellyButtonStyle
 import com.example.ui.components.JellyDialog
 import com.example.ui.components.JellySurface
 import com.example.ui.components.JellyToggle
 import com.example.ui.components.jellyClick
+import com.example.ui.theme.FrostAppearanceMode
 import com.example.ui.theme.FrostRadii
 import com.example.ui.theme.FrostThemePreset
 import com.example.ui.theme.LocalFrostColors
@@ -137,7 +142,110 @@ fun SettingsScreen(
                 }
             }
 
-            // 7-Swatch Jelly Theme Picker (matches settings.html)
+            // Appearance Mode Selector (Dark / Light / Auto)
+            item(key = "appearance_mode") {
+                val activeContent = if (colors.isDark) colors.onAccent else Color.White
+                JellySurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = FrostRadii.ExtraLarge,
+                    contentPadding = PaddingValues(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Appearance",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.onSurface
+                            )
+                            Text(
+                                text = prefs.appearanceMode.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.accent
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FrostAppearanceMode.entries.forEach { mode ->
+                                val selected = prefs.appearanceMode == mode
+                                val icon = when (mode) {
+                                    FrostAppearanceMode.DARK -> Icons.Rounded.DarkMode
+                                    FrostAppearanceMode.LIGHT -> Icons.Rounded.LightMode
+                                    FrostAppearanceMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                                }
+                                if (selected) {
+                                    JellyAccentSurface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(FrostRadii.Pill)
+                                            .jellyClick { viewModel.setAppearanceMode(mode) }
+                                            .testTag("appearance_${mode.id}"),
+                                        shape = FrostRadii.Pill,
+                                        elevation = 6.dp,
+                                        contentPadding = PaddingValues(vertical = 10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = mode.label,
+                                                tint = activeContent,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(6.dp))
+                                            Text(
+                                                text = mode.label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = activeContent
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(FrostRadii.Pill)
+                                            .background(colors.surfaceHigh.copy(alpha = 0.65f))
+                                            .border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), FrostRadii.Pill)
+                                            .jellyClick { viewModel.setAppearanceMode(mode) }
+                                            .testTag("appearance_${mode.id}")
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = mode.label,
+                                                tint = colors.onSurfaceVariant,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(6.dp))
+                                            Text(
+                                                text = mode.label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7-Swatch Jelly Theme Picker
             item(key = "theme_picker") {
                 JellySurface(
                     modifier = Modifier.fillMaxWidth(),
@@ -181,7 +289,7 @@ fun SettingsScreen(
                                             .then(
                                                 if (isSelected) {
                                                     Modifier
-                                                        .border(2.dp, Color.White, CircleShape)
+                                                        .border(2.dp, colors.onSurface, CircleShape)
                                                         .padding(3.dp)
                                                 } else {
                                                     Modifier.padding(2.dp)
@@ -303,16 +411,17 @@ fun SettingsScreen(
                             .weight(1f)
                             .testTag("settings_backup_button")
                     ) {
+                        val activeContent = if (colors.isDark) colors.onAccent else Color.White
                         Icon(
                             imageVector = Icons.Rounded.CloudUpload,
                             contentDescription = null,
-                            tint = colors.onAccent,
+                            tint = activeContent,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "Backup",
                             style = MaterialTheme.typography.labelLarge,
-                            color = colors.onAccent
+                            color = activeContent
                         )
                     }
 
@@ -413,7 +522,7 @@ fun SettingsScreen(
                     Text(
                         text = "Choose backup location",
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.onAccent
+                        color = if (colors.isDark) colors.onAccent else Color.White
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))

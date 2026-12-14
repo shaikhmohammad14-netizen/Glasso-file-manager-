@@ -15,6 +15,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +57,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.FileEntry
+import com.example.data.FormatUtils
 import com.example.data.FrostPreferences
 import com.example.ui.analyzer.AnalyzerScreen
 import com.example.ui.analyzer.AnalyzerViewModel
@@ -68,12 +77,26 @@ import com.example.ui.settings.SettingsViewModel
 import com.example.ui.theme.FrostRadii
 import com.example.ui.theme.FrostTheme
 import com.example.ui.theme.LocalFrostColors
+import com.example.ui.theme.LocalFrostConfig
 import com.example.ui.vault.VaultScreen
 import com.example.ui.vault.VaultViewModel
+import com.example.ui.viewer.FrostFileViewerOverlay
+import com.example.ui.viewer.FrostViewerRequest
+import com.example.ui.viewer.ViewerClassifier
 import kotlinx.coroutines.launch
 import java.io.File
 
 private const val ROUTE_ANALYZER = "analyzer"
+
+private fun tabOrder(route: String?): Int = when (route) {
+    FrostTab.HOME.route -> 0
+    FrostTab.FILES.route -> 1
+    FrostTab.CLEAN.route -> 2
+    FrostTab.VAULT.route -> 3
+    FrostTab.SETTINGS.route -> 4
+    ROUTE_ANALYZER -> 5
+    else -> 0
+}
 
 class MainActivity : FragmentActivity() {
 
@@ -97,9 +120,31 @@ class MainActivity : FragmentActivity() {
 
             FrostTheme(
                 preset = prefs.theme,
+                appearanceMode = prefs.appearanceMode,
                 glassBlurEnabled = prefs.glassBlurEnabled,
                 hapticsEnabled = prefs.hapticsEnabled
             ) {
+                val isDark = LocalFrostColors.current.isDark
+                SideEffect {
+                    if (isDark) {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        )
+                    } else {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.light(
+                                AndroidColor.TRANSPARENT,
+                                AndroidColor.TRANSPARENT
+                            ),
+                            navigationBarStyle = SystemBarStyle.light(
+                                AndroidColor.TRANSPARENT,
+                                AndroidColor.TRANSPARENT
+                            )
+                        )
+                    }
+                }
+
                 FrostFilesRoot(
                     container = container,
                     pendingTab = pendingTab,
@@ -280,7 +325,7 @@ private fun FrostFilesRoot(
         scope.launch { snackbarHostState.showSnackbar(msg) }
     }
 
-    fun openFileSafely(file: File) {
+    fun openFileExternally(file: File) {
         if (!file.exists()) {
             showMessage("File no longer exists")
             return
@@ -310,18 +355,23 @@ private fun FrostFilesRoot(
         }
     }
 
-    fun shareEntriesSafely(entries: List<FileEntry>) {
-        val files = entries.filter { !it.isDirectory }.map { File(it.path) }.filter { it.exists() }
-        if (files.isEmpty()) {
+    fun shareRawFilesSafely(files: List<File>) {
+        val valid = files.filter { it.exists() && it.isFile }
+        if (valid.isEmpty()) {
             showMessage("Select at least one file to share")
             return
         }
         try {
-            val intent = container.fileRepository.buildShareIntent(files)
+            val intent = container.fileRepository.buildShareIntent(valid)
             context.startActivity(Intent.createChooser(intent, "Share files"))
         } catch (e: Exception) {
             showMessage(e.message ?: "Unable to share selected files")
         }
+    }
+
+    fun shareEntriesSafely(entries: List<FileEntry>) {
+        val files = entries.filter { !it.isDirectory }.map { File(it.path) }.filter { it.exists() }
+        shareRawFilesSafely(files)
     }
 
     fun openCloudDrive() {
@@ -353,6 +403,50 @@ private fun FrostFilesRoot(
             val analyzerVm: AnalyzerViewModel = viewModel(factory = AnalyzerViewModel.factory(container))
 
             var autoFocusFilesSearch by remember { mutableStateOf(false) }
+            var activeViewer by remember { mutableStateOf<FrostViewerRequest?>(null) }
+
+            fun openFileInApp(
+                file: File,
+                siblingEntries: List<FileEntry> = emptyList(),
+                allowDelete: Boolean = true
+            ) {
+                if (!file.exists()) {
+                    showMessage("File no longer exists")
+                    return
+                }
+                // APKs launch the Android package installer directly
+                if (file.extension.equals("apk", ignoreCase = true)) {
+                    openFileExternally(file)
+                    return
+                }
+
+                val candidateFiles: List<File> = if (siblingEntries.isNotEmpty()) {
+                    siblingEntries.filter { !it.isDirectory }.map { File(it.path) }
+                } else {
+                    file.parentFile
+                        ?.listFiles()
+                        ?.filter { it.isFile }
+                        ?.sortedBy { it.name.lowercase() }
+                        ?: listOf(file)
+                }
+
+                val siblingImages = if (ViewerClassifier.isImage(file)) {
+                    candidateFiles.filter { ViewerClassifier.isImage(it) && it.exists() }
+                        .ifEmpty { listOf(file) }
+                } else emptyList()
+
+                val siblingVideos = if (ViewerClassifier.isVideo(file)) {
+                    candidateFiles.filter { ViewerClassifier.isVideo(it) && it.exists() }
+                        .ifEmpty { listOf(file) }
+                } else emptyList()
+
+                activeViewer = FrostViewerRequest(
+                    file = file,
+                    siblingImages = siblingImages,
+                    siblingVideos = siblingVideos,
+                    allowDelete = allowDelete
+                )
+            }
 
             val backStack by navController.currentBackStackEntryAsState()
             val currentRoute = backStack?.destination?.route ?: FrostTab.HOME.route
@@ -394,11 +488,51 @@ private fun FrostFilesRoot(
                 }
             }
 
+            val reducedMotion = LocalFrostConfig.current.reducedMotion
+
             Box(modifier = Modifier.fillMaxSize()) {
                 NavHost(
                     navController = navController,
                     startDestination = FrostTab.HOME.route,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    enterTransition = {
+                        if (reducedMotion) {
+                            fadeIn(tween(0))
+                        } else {
+                            val forward = tabOrder(targetState.destination.route) >= tabOrder(initialState.destination.route)
+                            fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { width ->
+                                    if (forward) width / 12 else -width / 12
+                                }
+                        }
+                    },
+                    exitTransition = {
+                        if (reducedMotion) {
+                            fadeOut(tween(0))
+                        } else {
+                            val forward = tabOrder(targetState.destination.route) >= tabOrder(initialState.destination.route)
+                            fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { width ->
+                                    if (forward) -width / 16 else width / 16
+                                }
+                        }
+                    },
+                    popEnterTransition = {
+                        if (reducedMotion) {
+                            fadeIn(tween(0))
+                        } else {
+                            fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 12 }
+                        }
+                    },
+                    popExitTransition = {
+                        if (reducedMotion) {
+                            fadeOut(tween(0))
+                        } else {
+                            fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { it / 16 }
+                        }
+                    }
                 ) {
                     composable(FrostTab.HOME.route) {
                         HomeScreen(
@@ -424,7 +558,7 @@ private fun FrostFilesRoot(
                             onOpenCleaner = { navigateTab(FrostTab.CLEAN) },
                             onSendFiles = { sendPickerLauncher.launch(arrayOf("*/*")) },
                             onOpenCloudDrive = { openCloudDrive() },
-                            onOpenFile = { entry -> openFileSafely(File(entry.path)) },
+                            onOpenFile = { entry -> openFileInApp(File(entry.path)) },
                             onShowMessage = ::showMessage
                         )
                     }
@@ -434,7 +568,9 @@ private fun FrostFilesRoot(
                             viewModel = filesVm,
                             autoFocusSearch = autoFocusFilesSearch,
                             onConsumeAutoFocus = { autoFocusFilesSearch = false },
-                            onOpenFile = { entry -> openFileSafely(File(entry.path)) },
+                            onOpenFile = { entry, siblings ->
+                                openFileInApp(File(entry.path), siblingEntries = siblings)
+                            },
                             onShareFiles = ::shareEntriesSafely,
                             onFilesChanged = {
                                 homeVm.refresh()
@@ -458,7 +594,9 @@ private fun FrostFilesRoot(
                     composable(FrostTab.VAULT.route) {
                         VaultScreen(
                             viewModel = vaultVm,
-                            onOpenDecryptedFile = ::openFileSafely,
+                            onOpenDecryptedFile = { file ->
+                                openFileInApp(file, allowDelete = false)
+                            },
                             onShowMessage = ::showMessage
                         )
                     }
@@ -474,7 +612,7 @@ private fun FrostFilesRoot(
                         AnalyzerScreen(
                             viewModel = analyzerVm,
                             onBack = { navController.popBackStack() },
-                            onOpenFile = { entry -> openFileSafely(File(entry.path)) }
+                            onOpenFile = { entry -> openFileInApp(File(entry.path)) }
                         )
                     }
                 }
@@ -485,6 +623,44 @@ private fun FrostFilesRoot(
                     onSelectTab = ::navigateTab,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+
+                // Built-in Full-Screen Media & Document Viewer Overlay
+                AnimatedVisibility(
+                    visible = activeViewer != null,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(150))
+                ) {
+                    activeViewer?.let { req ->
+                        FrostFileViewerOverlay(
+                            request = req,
+                            onClose = { activeViewer = null },
+                            onShareFile = { file -> shareRawFilesSafely(listOf(file)) },
+                            onDeleteFile = { file ->
+                                scope.launch {
+                                    container.fileRepository.deleteFiles(listOf(file.absolutePath)).fold(
+                                        onSuccess = { (_, bytes) ->
+                                            filesVm.reload()
+                                            homeVm.refresh()
+                                            analyzerVm.refresh(force = true)
+                                            showMessage("Deleted \"${file.name}\" (${FormatUtils.formatSize(bytes)})")
+                                        },
+                                        onFailure = {
+                                            showMessage(it.message ?: "Delete failed")
+                                        }
+                                    )
+                                }
+                            },
+                            onOpenExternal = ::openFileExternally,
+                            onExtracted = { extractedPath ->
+                                activeViewer = null
+                                filesVm.openDirectory(extractedPath, sortByNewest = false)
+                                homeVm.refresh()
+                                navigateTab(FrostTab.FILES)
+                            },
+                            onShowMessage = ::showMessage
+                        )
+                    }
+                }
 
                 // Themed Liquid Jelly Snackbar Host
                 SnackbarHost(
@@ -497,6 +673,7 @@ private fun FrostFilesRoot(
                     val colors = LocalFrostColors.current
                     JellySurface(
                         shape = FrostRadii.Pill,
+                        useBlur = true,
                         elevation = 16.dp,
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
                     ) {

@@ -122,6 +122,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun toggleLightDark(currentlyDark: Boolean, onToggled: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            container.prefs.toggleLightDark(currentlyDark)
+            onToggled(!currentlyDark)
+        }
+    }
+
     fun updateGoals(freeGoalGb: Int, backupFolderPaths: Set<String>) {
         viewModelScope.launch {
             container.prefs.setFreeSpaceGoalGb(freeGoalGb)

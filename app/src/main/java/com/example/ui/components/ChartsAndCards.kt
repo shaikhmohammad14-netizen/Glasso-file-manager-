@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -24,6 +22,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
@@ -44,7 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -64,9 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.Coil
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
 import com.example.data.FileEntry
@@ -96,7 +95,7 @@ fun StorageCard(
         StorageVolumeType.CLOUD -> colors.cloudCardGradient
     }
     val textColor = when (volume.type) {
-        StorageVolumeType.SD_CARD -> colors.onSurface
+        StorageVolumeType.SD_CARD -> Color.White
         else -> colors.onAccent
     }
     val icon = when (volume.type) {
@@ -109,26 +108,31 @@ fun StorageCard(
         modifier = modifier
             .height(166.dp)
             .shadow(
-                elevation = 16.dp,
+                elevation = 12.dp,
                 shape = FrostRadii.ExtraLarge,
-                ambientColor = gradient[1].copy(alpha = 0.45f),
-                spotColor = gradient[1].copy(alpha = 0.45f)
+                ambientColor = gradient[1].copy(alpha = 0.36f),
+                spotColor = gradient[1].copy(alpha = 0.36f)
             )
             .clip(FrostRadii.ExtraLarge)
-            .background(Brush.linearGradient(colors = gradient))
-            .drawWithContent {
-                drawContent()
-                // Crisp top gloss reflection
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
-                        startY = 0f,
-                        endY = size.height * 0.42f
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(size.width, size.height * 0.42f),
-                    cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx())
+            .drawWithCache {
+                val bg = Brush.linearGradient(colors = gradient)
+                val glossH = size.height * 0.42f
+                val gloss = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
+                    startY = 0f,
+                    endY = glossH
                 )
+                val cornerPx = 24.dp.toPx()
+                onDrawWithContent {
+                    drawRect(bg)
+                    drawContent()
+                    drawRoundRect(
+                        brush = gloss,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, glossH),
+                        cornerRadius = CornerRadius(cornerPx, cornerPx)
+                    )
+                }
             }
             .border(1.dp, Color.White.copy(alpha = 0.34f), FrostRadii.ExtraLarge)
             .jellyClick(onClick = onClick)
@@ -162,7 +166,7 @@ fun StorageCard(
                 Box(
                     modifier = Modifier
                         .clip(FrostRadii.Pill)
-                        .background(colors.base.copy(alpha = 0.65f))
+                        .background(Color(0xA615100D))
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Text(
@@ -218,7 +222,7 @@ fun StorageCard(
                     Box(
                         modifier = Modifier
                             .clip(FrostRadii.Pill)
-                            .background(colors.base.copy(alpha = 0.70f))
+                            .background(Color(0xB315100D))
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
@@ -234,7 +238,7 @@ fun StorageCard(
 }
 
 /**
- * Interactive 6-month Added (accent) vs Removed (white) cubic bezier line chart.
+ * Interactive 6-month Added (accent) vs Removed (contrasting line) cubic bezier line chart.
  */
 @Composable
 fun ActivityLineChart(
@@ -281,8 +285,10 @@ fun ActivityLineChart(
         points.maxOf { maxOf(it.addedBytes, it.removedBytes) }.coerceAtLeast(1L)
     }
 
+    val gridLineColor = colors.onSurface.copy(alpha = 0.10f)
+    val removedLineColor = colors.onSurface.copy(alpha = 0.80f)
+
     Column(modifier = modifier.fillMaxWidth()) {
-        // Floating tooltip summary for selected month
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -293,7 +299,7 @@ fun ActivityLineChart(
                 modifier = Modifier
                     .clip(FrostRadii.Pill)
                     .background(colors.surfaceContainer)
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), FrostRadii.Pill)
+                    .border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), FrostRadii.Pill)
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Text(
@@ -337,12 +343,11 @@ fun ActivityLineChart(
             val chartH = (size.height - padTop - padBottom).coerceAtLeast(1f)
             val baseY = padTop + chartH
 
-            // Dashed horizontal grid lines
             val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
             listOf(0f, 0.5f, 1f).forEach { ratio ->
                 val y = padTop + chartH * ratio
                 drawLine(
-                    color = Color.White.copy(alpha = 0.09f),
+                    color = gridLineColor,
                     start = Offset(padX, y),
                     end = Offset(size.width - padX, y),
                     strokeWidth = 1.dp.toPx(),
@@ -384,7 +389,7 @@ fun ActivityLineChart(
             drawPath(
                 path = addedArea,
                 brush = Brush.verticalGradient(
-                    colors = listOf(colors.accent.copy(alpha = 0.34f), Color.Transparent),
+                    colors = listOf(colors.accent.copy(alpha = 0.30f), Color.Transparent),
                     startY = padTop,
                     endY = baseY
                 )
@@ -398,14 +403,13 @@ fun ActivityLineChart(
             val removedLine = smoothPath(removedOffsets)
             drawPath(
                 path = removedLine,
-                color = Color.White.copy(alpha = 0.85f),
+                color = removedLineColor,
                 style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Active indicator dot on selected month
             val dot = addedOffsets[clampedIndex]
             drawCircle(
-                color = colors.accent.copy(alpha = 0.32f),
+                color = colors.accent.copy(alpha = 0.30f),
                 radius = 10.dp.toPx(),
                 center = dot
             )
@@ -449,9 +453,6 @@ data class DonutSlice(
     val color: Color
 )
 
-/**
- * Multi-segment rounded-cap Donut Chart for Storage Analyzer.
- */
 @Composable
 fun StorageDonutChart(
     slices: List<DonutSlice>,
@@ -462,6 +463,7 @@ fun StorageDonutChart(
 ) {
     val colors = LocalFrostColors.current
     val totalSliceBytes = slices.sumOf { it.bytes }.coerceAtLeast(1L)
+    val trackColor = colors.onSurface.copy(alpha = 0.10f)
 
     Box(
         modifier = modifier.size(size),
@@ -471,9 +473,8 @@ fun StorageDonutChart(
             val strokePx = 18.dp.toPx()
             val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
 
-            // Track ring
             drawArc(
-                color = Color.White.copy(alpha = 0.08f),
+                color = trackColor,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -514,9 +515,6 @@ fun StorageDonutChart(
     }
 }
 
-/**
- * Circular ring progress indicator used on Home Cleanup tile and Cleaner Hero card.
- */
 @Composable
 fun ProgressRing(
     percent: Int,
@@ -526,6 +524,7 @@ fun ProgressRing(
 ) {
     val colors = LocalFrostColors.current
     val clamped = percent.coerceIn(0, 100)
+    val trackColor = colors.onSurface.copy(alpha = 0.12f)
 
     Box(
         modifier = modifier.size(size),
@@ -534,7 +533,7 @@ fun ProgressRing(
         Canvas(modifier = Modifier.fillMaxSize().padding(strokeWidth / 2)) {
             val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
             drawArc(
-                color = Color.White.copy(alpha = 0.12f),
+                color = trackColor,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -559,55 +558,59 @@ fun ProgressRing(
 }
 
 /**
- * Shared Coil ImageLoader configured with VideoFrameDecoder for real media thumbnails.
+ * Returns the singleton cached ImageLoader provided by FrostApp (zero per-screen allocation).
  */
 @Composable
 fun rememberFrostImageLoader(): ImageLoader {
     val context = LocalContext.current
-    return remember(context) {
-        ImageLoader.Builder(context)
-            .components {
-                add(VideoFrameDecoder.Factory())
-            }
-            .crossfade(true)
-            .build()
-    }
+    return remember(context) { Coil.imageLoader(context) }
 }
+
+fun isVisualMediaExtension(ext: String): Boolean =
+    ext.lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "mp4", "mkv", "webm", "mov", "3gp", "m4v")
+
+fun isVideoExtension(ext: String): Boolean =
+    ext.lowercase() in setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v")
 
 fun fileIconFor(entry: FileEntry): ImageVector {
     if (entry.isDirectory) return Icons.Rounded.Folder
     return when (entry.extension.lowercase()) {
         "apk", "apks", "xapk" -> Icons.Rounded.Android
-        "jpg", "jpeg", "png", "webp", "gif", "heic", "bmp" -> Icons.Rounded.Image
-        "mp4", "mkv", "webm", "mov", "avi", "3gp" -> Icons.Rounded.Movie
-        "mp3", "wav", "flac", "aac", "ogg", "m4a" -> Icons.Rounded.AudioFile
+        "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp" -> Icons.Rounded.Image
+        "mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v" -> Icons.Rounded.Movie
+        "mp3", "wav", "flac", "aac", "ogg", "m4a", "opus" -> Icons.Rounded.AudioFile
         "pdf" -> Icons.Rounded.PictureAsPdf
-        "zip", "rar", "7z", "tar", "gz" -> Icons.Rounded.FolderZip
-        "doc", "docx", "txt", "md", "csv", "xls", "xlsx", "ppt", "pptx" -> Icons.Rounded.Description
+        "zip", "rar", "7z", "tar", "gz", "jar" -> Icons.Rounded.FolderZip
+        "doc", "docx", "txt", "md", "csv", "xls", "xlsx", "ppt", "pptx", "json", "xml", "log" -> Icons.Rounded.Description
         else -> Icons.Rounded.InsertDriveFile
     }
 }
 
 /**
- * Pill-shaped liquid jelly file/folder row with real thumbnails, selection check state,
- * and tabular mono size badge.
+ * High-speed pill-shaped liquid jelly file/folder row with:
+ * - Real cached Coil thumbnail (tap leading avatar/checkbox to immediately select!)
+ * - Filename + timestamp/type metadata
+ * - Tabular mono size badge
+ * - Optional front Quick Delete button right on the row
  */
 @Composable
 fun FileRow(
     entry: FileEntry,
     subtitle: String,
     selected: Boolean = false,
+    showQuickSelect: Boolean = false,
     accentSizeBadge: Boolean = false,
     imageLoader: ImageLoader? = null,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    onToggleSelect: (() -> Unit)? = null,
+    onQuickDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalFrostColors.current
     val context = LocalContext.current
-    val isVisualMedia = !entry.isDirectory && entry.extension.lowercase() in setOf(
-        "jpg", "jpeg", "png", "webp", "gif", "heic", "mp4", "mkv", "webm", "mov"
-    )
+    val isVisualMedia = !entry.isDirectory && isVisualMediaExtension(entry.extension)
+    val activeContent = if (colors.isDark) colors.onAccent else Color.White
 
     JellySurface(
         modifier = modifier
@@ -616,51 +619,75 @@ fun FileRow(
             .jellyClick(onLongClick = onLongClick, onClick = onClick),
         shape = FrostRadii.Pill,
         selected = selected,
-        elevation = 8.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+        useBlur = false,
+        elevation = if (colors.isDark) 0.dp else 2.dp,
+        contentPadding = PaddingValues(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Leading icon or thumbnail or selection check
+            // Leading thumbnail / icon / selection circle (tap directly to toggle select!)
+            val leadingClickMod = if (onToggleSelect != null) {
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .jellyClick(onClick = onToggleSelect)
+            } else {
+                Modifier.size(44.dp)
+            }
+
             if (selected) {
                 JellyAccentSurface(
-                    modifier = Modifier.size(42.dp),
-                    shape = CircleShape
+                    modifier = leadingClickMod,
+                    shape = CircleShape,
+                    elevation = 4.dp
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = "Selected",
-                        tint = colors.onAccent,
+                        tint = activeContent,
                         modifier = Modifier
                             .size(20.dp)
                             .align(Alignment.Center)
                     )
                 }
             } else if (isVisualMedia && imageLoader != null) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(File(entry.path))
-                        .size(96)
-                        .videoFrameMillis(1000L)
-                        .build(),
-                    imageLoader = imageLoader,
-                    contentDescription = entry.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent.copy(alpha = 0.16f))
-                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                )
+                Box(modifier = leadingClickMod) {
+                    val req = remember(entry.path, entry.lastModifiedMillis) {
+                        ImageRequest.Builder(context)
+                            .data(File(entry.path))
+                            .size(128)
+                            .memoryCacheKey("${entry.path}_${entry.lastModifiedMillis}")
+                            .videoFrameMillis(1000L)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = req,
+                        imageLoader = imageLoader,
+                        contentDescription = entry.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = 0.16f))
+                            .border(
+                                width = if (showQuickSelect) 1.5.dp else 1.dp,
+                                color = if (showQuickSelect) colors.accent.copy(alpha = 0.7f) else colors.glassBorder,
+                                shape = CircleShape
+                            )
+                    )
+                }
             } else {
                 Box(
-                    modifier = Modifier
-                        .size(42.dp)
+                    modifier = leadingClickMod
                         .clip(CircleShape)
-                        .background(colors.accent.copy(alpha = if (entry.isDirectory) 0.22f else 0.16f)),
+                        .background(colors.accent.copy(alpha = if (entry.isDirectory) 0.20f else 0.14f))
+                        .then(
+                            if (showQuickSelect) Modifier.border(1.5.dp, colors.accent.copy(alpha = 0.65f), CircleShape)
+                            else Modifier
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -692,33 +719,27 @@ fun FileRow(
                 )
             }
 
-            if (entry.isDirectory) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Open folder",
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-            } else {
+            if (!entry.isDirectory) {
                 val sizeLabel = FormatUtils.formatSize(entry.sizeBytes)
                 if (selected || accentSizeBadge) {
                     JellyAccentSurface(
                         shape = FrostRadii.Pill,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)
+                        elevation = 4.dp,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = sizeLabel,
                             style = FrostMonoSmall,
-                            color = colors.onAccent
+                            color = activeContent
                         )
                     }
                 } else {
                     Box(
                         modifier = Modifier
                             .clip(FrostRadii.Pill)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), FrostRadii.Pill)
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .background(colors.surfaceHigh.copy(alpha = 0.75f))
+                            .border(1.dp, colors.outlineVariant.copy(alpha = 0.55f), FrostRadii.Pill)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = sizeLabel,
@@ -726,6 +747,32 @@ fun FileRow(
                             color = colors.onSurface
                         )
                     }
+                }
+            } else if (onQuickDelete == null) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Open folder",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            // Front Quick-Delete button when provided
+            if (onQuickDelete != null && !selected) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceHigh.copy(alpha = 0.55f))
+                        .jellyClick(onClick = onQuickDelete),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete ${entry.name}",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
         }

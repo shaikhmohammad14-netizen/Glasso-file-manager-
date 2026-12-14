@@ -106,7 +106,8 @@ fun PillNavBar(
                 .widthIn(max = 440.dp)
                 .fillMaxWidth(),
             shape = FrostRadii.Pill,
-            elevation = 16.dp,
+            useBlur = true,
+            elevation = 14.dp,
             contentPadding = PaddingValues(6.dp)
         ) {
             Row(
@@ -138,11 +139,12 @@ fun PillNavBar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                val activeContent = if (colors.isDark) colors.onAccent else Color.White
                                 Icon(
                                     imageVector = tab.filledIcon,
                                     contentDescription = tab.label,
                                     modifier = Modifier.size(20.dp),
-                                    tint = colors.onAccent
+                                    tint = activeContent
                                 )
                                 AnimatedVisibility(
                                     visible = true,
@@ -152,7 +154,7 @@ fun PillNavBar(
                                     Text(
                                         text = tab.label,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = colors.onAccent,
+                                        color = activeContent,
                                         maxLines = 1
                                     )
                                 }
@@ -255,6 +257,7 @@ fun GlassSearch(
             }
             if (searchAllStorage != null && onToggleSearchAll != null) {
                 val scopeLabel = if (searchAllStorage) "All" else "Folder"
+                val activeContent = if (colors.isDark) colors.onAccent else Color.White
                 if (searchAllStorage) {
                     JellyAccentSurface(
                         modifier = Modifier
@@ -262,20 +265,21 @@ fun GlassSearch(
                             .jellyClick(onClick = onToggleSearchAll)
                             .testTag("search_scope_toggle"),
                         shape = FrostRadii.Pill,
+                        elevation = 4.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = scopeLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.onAccent
+                            color = activeContent
                         )
                     }
                 } else {
                     Box(
                         modifier = Modifier
                             .clip(FrostRadii.Pill)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), FrostRadii.Pill)
+                            .background(colors.surfaceHigh.copy(alpha = 0.72f))
+                            .border(1.dp, colors.outlineVariant.copy(alpha = 0.6f), FrostRadii.Pill)
                             .jellyClick(onClick = onToggleSearchAll)
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                             .testTag("search_scope_toggle")
@@ -319,12 +323,14 @@ fun BreadcrumbBar(
     ) {
         segments.forEachIndexed { index, segment ->
             val isLast = index == segments.lastIndex
+            val activeContent = if (colors.isDark) colors.onAccent else Color.White
             if (isLast) {
                 JellyAccentSurface(
                     modifier = Modifier
                         .clip(FrostRadii.Pill)
                         .jellyClick { onSegmentClick(segment) },
                     shape = FrostRadii.Pill,
+                    elevation = 4.dp,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Row(
@@ -336,13 +342,13 @@ fun BreadcrumbBar(
                                 imageVector = Icons.Rounded.Smartphone,
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp),
-                                tint = colors.onAccent
+                                tint = activeContent
                             )
                         }
                         Text(
                             text = segment.label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.onAccent,
+                            color = activeContent,
                             maxLines = 1
                         )
                     }
@@ -419,7 +425,8 @@ fun JellyDialog(
             JellySurface(
                 modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(),
                 shape = FrostRadii.ExtraLarge,
-                elevation = 24.dp,
+                useBlur = true,
+                elevation = 20.dp,
                 contentPadding = PaddingValues(24.dp)
             ) {
                 Column(
@@ -497,7 +504,7 @@ fun JellyDialog(
                             Text(
                                 text = confirmLabel,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = colors.onAccent
+                                color = if (colors.isDark) colors.onAccent else Color.White
                             )
                         }
                     }

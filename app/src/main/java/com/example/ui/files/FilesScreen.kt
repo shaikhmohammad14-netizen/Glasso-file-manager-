@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,10 +35,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,11 +73,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.request.videoFrameMillis
 import com.example.data.FileEntry
 import com.example.data.FormatUtils
 import com.example.data.SortOption
@@ -88,6 +98,8 @@ import com.example.ui.components.JellyDialog
 import com.example.ui.components.JellyIconButton
 import com.example.ui.components.JellySurface
 import com.example.ui.components.fileIconFor
+import com.example.ui.components.isVideoExtension
+import com.example.ui.components.isVisualMediaExtension
 import com.example.ui.components.jellyClick
 import com.example.ui.components.rememberFrostImageLoader
 import com.example.ui.theme.FrostMonoSmall
@@ -100,19 +112,21 @@ fun FilesScreen(
     viewModel: FilesViewModel,
     autoFocusSearch: Boolean,
     onConsumeAutoFocus: () -> Unit,
-    onOpenFile: (FileEntry) -> Unit,
+    onOpenFile: (FileEntry, List<FileEntry>) -> Unit,
     onShareFiles: (List<FileEntry>) -> Unit,
     onFilesChanged: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = LocalFrostColors.current
+    val accentContent = if (colors.isDark) colors.onAccent else Color.White
     val imageLoader = rememberFrostImageLoader()
     val searchFocus = remember { FocusRequester() }
 
     var showSortMenu by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var quickDeleteTarget by remember { mutableStateOf<FileEntry?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showDetailsDialog by remember { mutableStateOf<FileEntry?>(null) }
@@ -167,7 +181,7 @@ fun FilesScreen(
                             )
                         }
                         Text(
-                            text = "${state.selectedPaths.size} selected",
+                            text = if (state.selectedPaths.isEmpty()) "Select files" else "${state.selectedPaths.size} selected",
                             style = MaterialTheme.typography.headlineLarge,
                             color = colors.onSurface
                         )
@@ -203,6 +217,20 @@ fun FilesScreen(
                         color = colors.onSurface
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        JellyIconButton(
+                            onClick = { viewModel.enterSelectionMode() },
+                            contentDescription = "Select files",
+                            size = 48.dp,
+                            modifier = Modifier.testTag("files_select_mode_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Checklist,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
                         JellyIconButton(
                             onClick = { viewModel.toggleGridView() },
                             contentDescription = if (state.isGridView) "Switch to list view" else "Switch to grid view",
@@ -301,7 +329,7 @@ fun FilesScreen(
                         Text(
                             text = "Filtered: Documents",
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.onAccent
+                            color = accentContent
                         )
                     }
                     JellySurface(
@@ -412,16 +440,21 @@ fun FilesScreen(
                             FileGridTile(
                                 entry = entry,
                                 selected = isSelected,
+                                showQuickSelect = state.isSelectionMode,
+                                imageLoader = imageLoader,
                                 onClick = {
                                     if (state.isSelectionMode) {
                                         viewModel.toggleSelection(entry.path)
                                     } else if (entry.isDirectory) {
                                         viewModel.openDirectory(entry.path)
                                     } else {
-                                        onOpenFile(entry)
+                                        onOpenFile(entry, state.entries)
                                     }
                                 },
-                                onLongClick = { viewModel.toggleSelection(entry.path) }
+                                onLongClick = { viewModel.toggleSelection(entry.path) },
+                                onToggleSelect = { viewModel.toggleSelection(entry.path) },
+                                onQuickDelete = { quickDeleteTarget = entry },
+                                modifier = Modifier.animateItem()
                             )
                         }
                     }
@@ -443,6 +476,7 @@ fun FilesScreen(
                                 entry = entry,
                                 subtitle = subtitle,
                                 selected = isSelected,
+                                showQuickSelect = state.isSelectionMode,
                                 accentSizeBadge = entry.extension.equals("apk", ignoreCase = true),
                                 imageLoader = imageLoader,
                                 onClick = {
@@ -451,10 +485,13 @@ fun FilesScreen(
                                     } else if (entry.isDirectory) {
                                         viewModel.openDirectory(entry.path)
                                     } else {
-                                        onOpenFile(entry)
+                                        onOpenFile(entry, state.entries)
                                     }
                                 },
-                                onLongClick = { viewModel.toggleSelection(entry.path) }
+                                onLongClick = { viewModel.toggleSelection(entry.path) },
+                                onToggleSelect = { viewModel.toggleSelection(entry.path) },
+                                onQuickDelete = { quickDeleteTarget = entry },
+                                modifier = Modifier.animateItem()
                             )
                         }
                     }
@@ -462,9 +499,9 @@ fun FilesScreen(
             }
         }
 
-        // Floating Action Pill Above Bottom Bar (matches file_selected.html)
+        // Floating Action Pill Above Bottom Bar
         AnimatedVisibility(
-            visible = state.isSelectionMode,
+            visible = state.selectedPaths.isNotEmpty(),
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
@@ -478,6 +515,7 @@ fun FilesScreen(
                     .fillMaxWidth()
                     .testTag("selection_action_pill"),
                 shape = FrostRadii.Pill,
+                useBlur = true,
                 elevation = 18.dp,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
@@ -504,14 +542,14 @@ fun FilesScreen(
                         label = "Copy",
                         icon = Icons.Rounded.ContentCopy,
                         accent = false,
-                        enabled = true,
+                        enabled = state.selectedPaths.isNotEmpty(),
                         onClick = { pickerMode = false }
                     )
                     SelectionActionItem(
                         label = "Delete",
                         icon = Icons.Rounded.Delete,
                         accent = true,
-                        enabled = true,
+                        enabled = state.selectedPaths.isNotEmpty(),
                         onClick = { showDeleteDialog = true }
                     )
                     Box {
@@ -519,7 +557,7 @@ fun FilesScreen(
                             label = "More",
                             icon = Icons.Rounded.MoreVert,
                             accent = false,
-                            enabled = true,
+                            enabled = state.selectedPaths.isNotEmpty(),
                             onClick = { showOverflowMenu = true }
                         )
                         DropdownMenu(
@@ -563,7 +601,31 @@ fun FilesScreen(
         }
     }
 
-    // Delete Confirmation Dialog (matches delete_dialog.html)
+    // Quick Single-Item Delete Confirmation Dialog
+    quickDeleteTarget?.let { target ->
+        val sizeText = if (target.isDirectory) {
+            FormatUtils.formatCount(target.itemCount, "item", "items")
+        } else {
+            FormatUtils.formatSize(target.sizeBytes)
+        }
+        JellyDialog(
+            title = if (target.isDirectory) "Delete folder?" else "Delete file?",
+            highlightedLead = target.name,
+            bodyText = "($sizeText) will be permanently deleted from ${target.parentName}. This cannot be undone.",
+            confirmLabel = "Delete",
+            cancelLabel = "Cancel",
+            onDismiss = { quickDeleteTarget = null },
+            onConfirm = {
+                quickDeleteTarget = null
+                viewModel.deleteSingle(target) { msg ->
+                    onFilesChanged()
+                    onShowMessage(msg)
+                }
+            }
+        )
+    }
+
+    // Batch Delete Confirmation Dialog
     if (showDeleteDialog) {
         val selected = state.selectedEntries
         val totalSize = FormatUtils.formatSize(selected.sumOf { it.sizeBytes })
@@ -676,6 +738,7 @@ private fun SelectionActionItem(
     onClick: () -> Unit
 ) {
     val colors = LocalFrostColors.current
+    val activeContent = if (colors.isDark) colors.onAccent else Color.White
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -692,7 +755,7 @@ private fun SelectionActionItem(
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = colors.onAccent,
+                    tint = activeContent,
                     modifier = Modifier.size(20.dp).align(Alignment.Center)
                 )
             }
@@ -715,7 +778,7 @@ private fun SelectionActionItem(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (accent) colors.accentLight else if (enabled) colors.onSurface else colors.outline
+            color = if (accent) colors.accent else if (enabled) colors.onSurface else colors.outline
         )
     }
 }
@@ -724,48 +787,166 @@ private fun SelectionActionItem(
 private fun FileGridTile(
     entry: FileEntry,
     selected: Boolean,
+    showQuickSelect: Boolean,
+    imageLoader: ImageLoader,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onToggleSelect: () -> Unit,
+    onQuickDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalFrostColors.current
+    val context = LocalContext.current
+    val activeContent = if (colors.isDark) colors.onAccent else Color.White
+    val isVisualMedia = !entry.isDirectory && isVisualMediaExtension(entry.extension)
+    val isVideo = !entry.isDirectory && isVideoExtension(entry.extension)
+
     JellySurface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(FrostRadii.ExtraLarge)
             .jellyClick(onLongClick = onLongClick, onClick = onClick),
         shape = FrostRadii.ExtraLarge,
         selected = selected,
-        contentPadding = PaddingValues(14.dp)
+        useBlur = false,
+        elevation = if (colors.isDark) 0.dp else 3.dp,
+        contentPadding = PaddingValues(10.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Preview Area: Full-bleed Coil thumbnail for media, or styled icon box for folders/docs
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.22f)
+                    .clip(FrostRadii.Large)
+                    .background(colors.accent.copy(alpha = if (colors.isDark) 0.14f else 0.10f)),
+                contentAlignment = Alignment.Center
             ) {
+                if (isVisualMedia) {
+                    val req = remember(entry.path, entry.lastModifiedMillis) {
+                        ImageRequest.Builder(context)
+                            .data(File(entry.path))
+                            .size(360)
+                            .memoryCacheKey("grid_${entry.path}_${entry.lastModifiedMillis}")
+                            .videoFrameMillis(1000L)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = req,
+                        imageLoader = imageLoader,
+                        contentDescription = entry.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (isVideo) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "Video",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = 0.20f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = fileIconFor(entry),
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+
+                // Top-left front Quick Select circle
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (selected) colors.accent else colors.accent.copy(alpha = 0.18f)),
+                        .background(
+                            if (selected) colors.accent
+                            else Color.Black.copy(alpha = if (isVisualMedia) 0.45f else 0.22f)
+                        )
+                        .border(
+                            width = 1.5.dp,
+                            color = if (selected) colors.accentLight
+                            else if (showQuickSelect) colors.accent
+                            else Color.White.copy(alpha = 0.65f),
+                            shape = CircleShape
+                        )
+                        .jellyClick(onClick = onToggleSelect),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (selected) Icons.Rounded.Check else fileIconFor(entry),
-                        contentDescription = null,
-                        tint = if (selected) colors.onAccent else colors.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            tint = activeContent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
+
+                // Top-right front Quick Delete button
+                if (!selected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = if (isVisualMedia) 0.48f else 0.25f))
+                            .jellyClick(onClick = onQuickDelete),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete ${entry.name}",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                // Bottom-right size pill on preview
                 if (!entry.isDirectory) {
-                    Text(
-                        text = FormatUtils.formatSize(entry.sizeBytes),
-                        style = FrostMonoSmall,
-                        color = colors.onSurfaceVariant
-                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .clip(FrostRadii.Pill)
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = FormatUtils.formatSize(entry.sizeBytes),
+                            style = FrostMonoSmall,
+                            color = Color.White
+                        )
+                    }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+
+            Column(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = entry.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -804,6 +985,7 @@ private fun TextInputJellyDialog(
         JellySurface(
             modifier = Modifier.fillMaxWidth(),
             shape = FrostRadii.ExtraLarge,
+            useBlur = true,
             elevation = 24.dp,
             contentPadding = PaddingValues(22.dp)
         ) {
@@ -845,7 +1027,11 @@ private fun TextInputJellyDialog(
                         enabled = text.isNotBlank(),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(confirmLabel, style = MaterialTheme.typography.labelLarge, color = colors.onAccent)
+                        Text(
+                            confirmLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (colors.isDark) colors.onAccent else Color.White
+                        )
                     }
                 }
             }
@@ -961,7 +1147,11 @@ private fun DestinationPickerDialog(
                         style = JellyButtonStyle.Accent,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(confirmLabel, style = MaterialTheme.typography.labelLarge, color = colors.onAccent)
+                        Text(
+                            confirmLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (colors.isDark) colors.onAccent else Color.White
+                        )
                     }
                 }
             }

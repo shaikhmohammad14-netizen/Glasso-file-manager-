@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -289,22 +290,23 @@ fun CleanerScreen(
                             .fillMaxWidth()
                             .testTag("cleaner_clean_now_button")
                     ) {
+                        val activeContent = if (colors.isDark) colors.onAccent else Color.White
                         if (state.isCleaning) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = colors.onAccent
+                                color = activeContent
                             )
                             Text(
                                 text = "Cleaning...",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = colors.onAccent
+                                color = activeContent
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.AutoFixHigh,
                                 contentDescription = null,
-                                tint = colors.onAccent,
+                                tint = activeContent,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
@@ -316,7 +318,7 @@ fun CleanerScreen(
                                     "Storage is clean"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
-                                color = colors.onAccent
+                                color = activeContent
                             )
                         }
                     }

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.FormatUtils
 import com.example.data.FrostPreferences
+import com.example.ui.theme.FrostAppearanceMode
 import com.example.ui.theme.FrostThemePreset
 import com.example.work.AutoCleanWorker
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,10 @@ class SettingsViewModel(
 
     fun selectTheme(preset: FrostThemePreset) {
         viewModelScope.launch { container.prefs.setTheme(preset) }
+    }
+
+    fun setAppearanceMode(mode: FrostAppearanceMode) {
+        viewModelScope.launch { container.prefs.setAppearanceMode(mode) }
     }
 
     fun setShowHidden(enabled: Boolean) {

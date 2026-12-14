@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +54,7 @@ fun StoragePermissionScreen(
                 .widthIn(max = 380.dp)
                 .fillMaxWidth(),
             shape = FrostRadii.ExtraLarge,
+            useBlur = true,
             elevation = 20.dp,
             contentPadding = PaddingValues(28.dp)
         ) {
@@ -103,7 +105,7 @@ fun StoragePermissionScreen(
                     Text(
                         text = stringResource(R.string.permission_cta),
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.onAccent
+                        color = if (colors.isDark) colors.onAccent else Color.White
                     )
                 }
 

@@ -29,11 +29,12 @@ data class FilesUiState(
     val showHidden: Boolean = false,
     val docsFilterActive: Boolean = false,
     val selectedPaths: Set<String> = emptySet(),
+    val selectModeForced: Boolean = false,
     val jobProgress: Float? = null,
     val jobLabel: String = "",
     val errorMessage: String? = null
 ) {
-    val isSelectionMode: Boolean get() = selectedPaths.isNotEmpty()
+    val isSelectionMode: Boolean get() = selectModeForced || selectedPaths.isNotEmpty()
     val selectedEntries: List<FileEntry> get() = entries.filter { it.path in selectedPaths }
 }
 
@@ -64,6 +65,7 @@ class FilesViewModel(private val container: AppContainer) : ViewModel() {
                 searchQuery = "",
                 docsFilterActive = false,
                 selectedPaths = emptySet(),
+                selectModeForced = false,
                 sortOption = if (sortByNewest) SortOption.DATE_DESC else it.sortOption
             )
         }
@@ -75,7 +77,8 @@ class FilesViewModel(private val container: AppContainer) : ViewModel() {
             it.copy(
                 docsFilterActive = true,
                 searchQuery = "",
-                selectedPaths = emptySet()
+                selectedPaths = emptySet(),
+                selectModeForced = false
             )
         }
         reload()
@@ -156,10 +159,17 @@ class FilesViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { it.copy(isGridView = !it.isGridView) }
     }
 
+    fun enterSelectionMode() {
+        _uiState.update { it.copy(selectModeForced = true) }
+    }
+
     fun toggleSelection(path: String) {
         _uiState.update { state ->
             val next = if (path in state.selectedPaths) state.selectedPaths - path else state.selectedPaths + path
-            state.copy(selectedPaths = next)
+            state.copy(
+                selectedPaths = next,
+                selectModeForced = if (next.isEmpty()) state.selectModeForced else true
+            )
         }
     }
 
@@ -167,12 +177,12 @@ class FilesViewModel(private val container: AppContainer) : ViewModel() {
         _uiState.update { state ->
             val allPaths = state.entries.map { it.path }.toSet()
             val next = if (state.selectedPaths.size == allPaths.size) emptySet() else allPaths
-            state.copy(selectedPaths = next)
+            state.copy(selectedPaths = next, selectModeForced = true)
         }
     }
 
     fun clearSelection() {
-        _uiState.update { it.copy(selectedPaths = emptySet()) }
+        _uiState.update { it.copy(selectedPaths = emptySet(), selectModeForced = false) }
     }
 
     fun reload(debounceMs: Long = 0L) {
@@ -264,6 +274,23 @@ class FilesViewModel(private val container: AppContainer) : ViewModel() {
                     reload()
                     val sizeTxt = com.example.data.FormatUtils.formatSize(bytes)
                     onResult("Deleted $count item${if (count == 1) "" else "s"} ($sizeTxt)")
+                },
+                onFailure = { onResult(it.message ?: "Delete failed") }
+            )
+        }
+    }
+
+    fun deleteSingle(entry: FileEntry, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val res = container.fileRepository.deleteFiles(listOf(entry.path))
+            res.fold(
+                onSuccess = { (_, bytes) ->
+                    _uiState.update { state ->
+                        state.copy(selectedPaths = state.selectedPaths - entry.path)
+                    }
+                    reload()
+                    val sizeTxt = com.example.data.FormatUtils.formatSize(bytes)
+                    onResult("Deleted \"${entry.name}\" ($sizeTxt)")
                 },
                 onFailure = { onResult(it.message ?: "Delete failed") }
             )

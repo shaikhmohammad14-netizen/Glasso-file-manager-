@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -372,16 +373,17 @@ fun VaultScreen(
                                         .weight(1f)
                                         .testTag("vault_unlock_button")
                                 ) {
+                                    val activeContent = if (colors.isDark) colors.onAccent else Color.White
                                     Icon(
                                         imageVector = Icons.Rounded.Fingerprint,
                                         contentDescription = null,
-                                        tint = colors.onAccent,
+                                        tint = activeContent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
                                         text = "Unlock",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = colors.onAccent,
+                                        color = activeContent,
                                         maxLines = 1
                                     )
                                 }
@@ -419,16 +421,17 @@ fun VaultScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         modifier = Modifier.testTag("vault_add_file_button")
                     ) {
+                        val activeContent = if (colors.isDark) colors.onAccent else Color.White
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = null,
-                            tint = colors.onAccent,
+                            tint = activeContent,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "Add files",
                             style = MaterialTheme.typography.labelLarge,
-                            color = colors.onAccent
+                            color = activeContent
                         )
                     }
                 }
@@ -581,7 +584,12 @@ private fun VaultFileRow(
                 size = 40.dp,
                 accent = true
             ) {
-                Icon(Icons.Rounded.Delete, null, tint = colors.onAccent, modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Rounded.Delete,
+                    null,
+                    tint = if (colors.isDark) colors.onAccent else Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

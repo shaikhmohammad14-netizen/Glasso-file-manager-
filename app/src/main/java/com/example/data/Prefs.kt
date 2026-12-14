@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ui.theme.FrostAppearanceMode
 import com.example.ui.theme.FrostThemePreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -22,6 +23,7 @@ private val Context.frostDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class FrostPreferences(
     val theme: FrostThemePreset = FrostThemePreset.AMBER,
+    val appearanceMode: FrostAppearanceMode = FrostAppearanceMode.DARK,
     val showHiddenFiles: Boolean = false,
     val glassBlurEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
@@ -37,6 +39,7 @@ class Prefs(private val context: Context) {
 
     private object Keys {
         val THEME_ID = stringPreferencesKey("theme_id")
+        val APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
         val SHOW_HIDDEN = booleanPreferencesKey("show_hidden_files")
         val GLASS_BLUR = booleanPreferencesKey("glass_blur_enabled")
         val HAPTICS = booleanPreferencesKey("jelly_haptics_enabled")
@@ -60,6 +63,7 @@ class Prefs(private val context: Context) {
     val preferencesFlow: Flow<FrostPreferences> = context.frostDataStore.data.map { prefs ->
         FrostPreferences(
             theme = FrostThemePreset.fromId(prefs[Keys.THEME_ID]),
+            appearanceMode = FrostAppearanceMode.fromId(prefs[Keys.APPEARANCE_MODE]),
             showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
             glassBlurEnabled = prefs[Keys.GLASS_BLUR] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
@@ -74,6 +78,15 @@ class Prefs(private val context: Context) {
 
     suspend fun setTheme(preset: FrostThemePreset) {
         context.frostDataStore.edit { it[Keys.THEME_ID] = preset.id }
+    }
+
+    suspend fun setAppearanceMode(mode: FrostAppearanceMode) {
+        context.frostDataStore.edit { it[Keys.APPEARANCE_MODE] = mode.id }
+    }
+
+    suspend fun toggleLightDark(currentlyDark: Boolean) {
+        val next = if (currentlyDark) FrostAppearanceMode.LIGHT else FrostAppearanceMode.DARK
+        setAppearanceMode(next)
     }
 
     suspend fun cycleTheme(): FrostThemePreset {
@@ -163,6 +176,7 @@ class Prefs(private val context: Context) {
     suspend fun resetSettingsOnly() {
         context.frostDataStore.edit { prefs ->
             prefs[Keys.THEME_ID] = FrostThemePreset.AMBER.id
+            prefs[Keys.APPEARANCE_MODE] = FrostAppearanceMode.DARK.id
             prefs[Keys.SHOW_HIDDEN] = false
             prefs[Keys.GLASS_BLUR] = true
             prefs[Keys.HAPTICS] = true

@@ -27,10 +27,12 @@ import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NorthEast
@@ -140,26 +142,43 @@ fun HomeScreen(
                         color = colors.onSurface
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         JellyIconButton(
+                            onClick = {
+                                viewModel.toggleLightDark(colors.isDark) { nowDark ->
+                                    onShowMessage(if (nowDark) "Dark mode enabled" else "Light mode enabled")
+                                }
+                            },
+                            contentDescription = if (colors.isDark) "Switch to light mode" else "Switch to dark mode",
+                            size = 46.dp,
+                            modifier = Modifier.testTag("home_appearance_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (colors.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        JellyIconButton(
                             onClick = onOpenSearch,
                             contentDescription = "Search storage",
-                            size = 48.dp,
+                            size = 46.dp,
                             modifier = Modifier.testTag("home_search_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
                                 tint = colors.onSurface,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                         // Glossy theme-cycle avatar orb
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(46.dp)
                                 .testTag("home_theme_avatar")
                                 .clip(CircleShape)
                                 .background(Brush.linearGradient(colors.cardGradient))
@@ -174,8 +193,8 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Rounded.AcUnit,
                                 contentDescription = "Cycle Frost color theme",
-                                tint = colors.onAccent,
-                                modifier = Modifier.size(22.dp)
+                                tint = if (colors.isDark) colors.onAccent else Color.White,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
@@ -218,7 +237,7 @@ fun HomeScreen(
                                 Text(
                                     text = "Allow",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = colors.onAccent
+                                    color = if (colors.isDark) colors.onAccent else Color.White
                                 )
                             }
                         }
@@ -268,6 +287,7 @@ fun HomeScreen(
                     val pagerState = rememberPagerState(pageCount = { state.volumes.size })
                     HorizontalPager(
                         state = pagerState,
+                        beyondViewportPageCount = 1,
                         contentPadding = PaddingValues(end = 36.dp),
                         pageSpacing = 12.dp,
                         modifier = Modifier.fillMaxWidth()
@@ -501,7 +521,7 @@ fun HomeScreen(
                         // Legend
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             LegendDot(color = colors.accent, label = "Added")
-                            LegendDot(color = Color.White, label = "Removed")
+                            LegendDot(color = colors.onSurface, label = "Removed")
                         }
 
                         ActivityLineChart(points = state.chartPoints)
@@ -695,7 +715,7 @@ fun HomeScreen(
                     Text(
                         text = "Save goals",
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.onAccent
+                        color = if (colors.isDark) colors.onAccent else Color.White
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
@@ -776,7 +796,7 @@ private fun QuickActionItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (accent) colors.onAccent else colors.accent,
+                tint = if (accent) (if (colors.isDark) colors.onAccent else Color.White) else colors.accent,
                 modifier = Modifier.size(24.dp)
             )
         }
